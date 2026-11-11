@@ -4,7 +4,6 @@ import (
 	"html/template"
 	"net/http"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -393,18 +392,7 @@ func (ui *UI) catchUpPanel(w http.ResponseWriter, r *http.Request) {
 
 // missedCopies are a series' pending copies that were due before today, oldest first.
 func (d taskData) missedCopies(parent string) []taskwarrior.Task {
-	var missed []taskwarrior.Task
-	for _, task := range d.Pending {
-		if due, ok := task.DueTime(); ok && task.Parent() == parent && due.Before(startOfDay(d.Now)) {
-			missed = append(missed, task)
-		}
-	}
-	slices.SortFunc(missed, func(a, b taskwarrior.Task) int {
-		dueA, _ := a.DueTime()
-		dueB, _ := b.DueTime()
-		return dueA.Compare(dueB)
-	})
-	return missed
+	return tasks.Missed(d.Pending, parent, d.Now)
 }
 
 // catchUpDone completes one missed copy at 20:00 on its due day.

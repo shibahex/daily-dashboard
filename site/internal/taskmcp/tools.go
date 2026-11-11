@@ -145,6 +145,13 @@ var Tools = []Tool{
 		InputSchema: schema(`{"uuid":`+uuidProperty+`,"note":{"type":"string"}}`, "uuid", "note"),
 	},
 	{
+		Name: "tasks_skip_missed",
+		Description: "Skip every missed copy of a repeating task (each copy due before today and not done), " +
+			"like the Tasks tab's \"Skip N missed\" button: they're deleted with why as a note, and the series goes on. " +
+			"Only when the user asks to skip or clear missed or overdue repeats. Pass the uuid of any copy.",
+		InputSchema: schema(`{"uuid":`+uuidProperty+`,"reason":{"type":"string","description":"Why, in a few words (at most 300 characters)."}}`, "uuid"),
+	},
+	{
 		Name: "tasks_delete",
 		Description: "Delete a pending task, keeping why as a note (History shows it as skipped or dismissed). " +
 			"Only when the user asks to delete, skip or drop a task. Not for finishing one: use tasks_done.",

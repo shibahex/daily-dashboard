@@ -129,6 +129,15 @@ func (g *Gateway) run(tool string, arguments json.RawMessage) (string, error) {
 			return "", err
 		}
 		return g.delete(in.UUID, in.Reason)
+	case "tasks_skip_missed":
+		var in struct {
+			UUID   string `json:"uuid"`
+			Reason string `json:"reason"`
+		}
+		if err := decode(&in); err != nil {
+			return "", err
+		}
+		return g.skipMissed(in.UUID, in.Reason, time.Now())
 	case "tasks_done":
 		var in struct {
 			UUID    string `json:"uuid"`
@@ -522,6 +531,41 @@ func (g *Gateway) delete(uuid, reason string) (string, error) {
 		return "Deleted the task (noted as dismissed).", nil
 	}
 	return "Deleted this copy of the repeating task (noted as skipped); the series goes on.", nil
+}
+
+// skipMissed skips the missed copies of the repeating task that uuid is a copy of.
+func (g *Gateway) skipMissed(uuid, reason string, now time.Time) (string, error) {
+	task, err := g.editable(uuid)
+	if err != nil {
+		return "", err
+	}
+	if task.Parent() == "" {
+		return "", problem.Invalidf("that isn't a copy of a repeating task: use tasks_delete for a one-off task")
+	}
+	pending, err := g.tasks.Pending()
+	if err != nil {
+		return "", err
+	}
+	missed := tasks.Missed(pending, task.Parent(), now)
+	if len(missed) == 0 {
+		return fmt.Sprintf("No missed copies of %q: nothing to skip.", task.Description()), nil
+	}
+	uuids := make([]string, len(missed))
+	for i, copy := range missed {
+		uuids[i] = copy.UUID()
+	}
+	if err := g.tasks.Skip(uuids, reason, false); err != nil {
+		return "", err
+	}
+	copies := "copies"
+	if len(missed) == 1 {
+		copies = "copy"
+	}
+	first, _ := missed[0].DueTime()
+	last, _ := missed[len(missed)-1].DueTime()
+	return fmt.Sprintf("Skipped %d missed %s of %q (due %s to %s), noted as skipped; the series goes on.",
+		len(missed), copies, task.Description(),
+		first.Format("2006-01-02"), last.Format("2006-01-02")), nil
 }
 
 // editable is the task, if it's one the AI may change: not a repeating schedule.

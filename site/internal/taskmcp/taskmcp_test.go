@@ -313,3 +313,36 @@ func TestForwardReachesTheGateway(t *testing.T) {
 		t.Errorf("without a gateway: %v, %s", err, out.String())
 	}
 }
+
+func TestSkipMissedSkipsOnlyPastCopies(t *testing.T) {
+	const (
+		missedA = "aaaaaaaa-1111-4111-8111-111111111111"
+		missedB = "bbbbbbbb-2222-4222-8222-222222222222"
+		later   = "cccccccc-3333-4333-8333-333333333333"
+	)
+	copyOf := func(uuid, due string) string {
+		return `{"uuid":"` + uuid + `","description":"Stretch","status":"pending","parent":"` + templateUUID +
+			`","recur":"daily","entry":"20261001T120000Z","due":"` + due + `"}`
+	}
+	g, calls := gatewayWithFakeTask(t, `[`+copyOf(missedB, "20261002T090000Z")+`,`+copyOf(missedA, "20261001T090000Z")+`,`+
+		copyOf(later, "20991001T090000Z")+`]`)
+	result := g.Call("tasks_skip_missed", json.RawMessage(`{"uuid":"`+later+`","reason":"sick"}`))
+	if result.IsError || !strings.Contains(result.Text, "Skipped 2 missed copies") {
+		t.Fatalf("tasks_skip_missed = %+v", result)
+	}
+	var skip string
+	for _, line := range strings.Split(calls(), "\n") {
+		if strings.Contains(line, " delete") {
+			skip = line
+		}
+	}
+	if !strings.Contains(skip, missedA) || !strings.Contains(skip, missedB) || strings.Contains(skip, later) {
+		t.Errorf("deleted the wrong copies: %q", skip)
+	}
+
+	g, _ = gatewayWithFakeTask(t, oneTask)
+	oneOff := g.Call("tasks_skip_missed", json.RawMessage(`{"uuid":"`+taskUUID+`"}`))
+	if !oneOff.IsError {
+		t.Errorf("a task that isn't a repeat copy was accepted: %+v", oneOff)
+	}
+}
