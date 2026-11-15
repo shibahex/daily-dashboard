@@ -19,7 +19,7 @@ services:
     volumes:
       - dashboard-data:/app/site/data
     # Signed-in people's data is unlocked into memory (/dev/shm).
-    shm_size: 256m
+    shm_size: 2gb
     # The AI's MyFitnessPal and Anki tools run in a bubblewrap sandbox, which makes user
     # namespaces and mounts its own /proc. Without these the dashboard works but those tools don't.
     # On Ubuntu 23.10 and later set DASHBOARD_APPARMOR=podman (see .env.example).
