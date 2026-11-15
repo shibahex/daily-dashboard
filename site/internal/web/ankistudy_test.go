@@ -20,7 +20,7 @@ func TestCardDocumentKeepsOnlyWhatIsSafe(t *testing.T) {
 		`<svg><script>steal()</script><circle r="4"/></svg><!-- note -->` +
 		`<style>.front{color:red}</style><audio controls data-sound="word.mp3"></audio><audio data-sound="notes.txt"></audio>` +
 		`<form action="https://evil.example"><input name="x"></form><div style="background:url(https://evil.example/x)">bg</div>`
-	page := string(cardDocument(card, ".card{font-size:20px}</style><script>steal()</script>", 1, fetch))
+	page := string(cardDocument(card, ".card{font-size:20px}</style><script>steal()</script>", 1, false, fetch))
 	head, body, _ := strings.Cut(page, "</head>")
 	if strings.Count(head, "</") != 1 { // only the head's own </style>: the CSS can't end it early
 		t.Errorf("the note type's CSS closed its <style>:\n%s", head)
@@ -42,7 +42,7 @@ func TestCardDocumentKeepsOnlyWhatIsSafe(t *testing.T) {
 
 func TestCardDocumentCapsInlineMedia(t *testing.T) {
 	big := make([]byte, maxInlineFile+1)
-	page := string(cardDocument(`<img src="big.png">`, "", 0, func(string) ([]byte, error) { return big, nil }))
+	page := string(cardDocument(`<img src="big.png">`, "", 0, false, func(string) ([]byte, error) { return big, nil }))
 	if strings.Contains(page, "data:") {
 		t.Error("a file over the limit was inlined")
 	}
@@ -82,7 +82,7 @@ func TestAnkiServerTemplatesRender(t *testing.T) {
 	}
 	// The review frame points at the card, sandboxed.
 	page, _ := ui.renderToHTML("anki-review-panel", ankiReviewView{Deck: "Japanese::Verbs", Study: study, Side: "q"})
-	if !strings.Contains(string(page), `<iframe class="review-card" sandbox src="/anki/review/card?deck=Japanese%3A%3AVerbs&amp;id=17&amp;reps=2&amp;side=q"`) {
+	if !strings.Contains(string(page), `<iframe class="review-card" sandbox data-src="/anki/review/card?deck=Japanese%3A%3AVerbs&amp;id=17&amp;reps=2&amp;side=q"`) {
 		t.Errorf("frame: %s", page)
 	}
 }

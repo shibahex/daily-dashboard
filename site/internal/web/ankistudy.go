@@ -110,7 +110,7 @@ func (ui *UI) ankiReviewCard(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("side") == "a" {
 		content = card.Answer
 	}
-	page := cardDocument(content, card.CSS, card.Ord, client.MediaFile)
+	page := cardDocument(content, card.CSS, card.Ord, r.FormValue("night") == "1", client.MediaFile)
 	header := w.Header()
 	header.Set("Content-Security-Policy", cardPolicy)
 	header.Del("X-Frame-Options")
@@ -140,10 +140,19 @@ var droppedElements = map[atom.Atom]bool{
 	atom.Form: true, atom.Noscript: true, atom.Template: true,
 }
 
+// The card page's own styles, before the note type's: the dashboard's panel colours and
+// font, so a note type that sets none still fits in.
+const (
+	cardBase = `html{-webkit-text-size-adjust:100%}body{margin:0;padding:20px;overflow-wrap:break-word;font:18px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}` +
+		`img{max-width:100%;height:auto}audio{display:block;margin:8px auto;max-width:100%}`
+	cardBaseLight = `:root{color-scheme:light}body{background:#fff;color:#1d1d1b}`
+	cardBaseNight = `:root{color-scheme:dark}body{background:#1e1f1c;color:#ecebe6}`
+)
+
 // cardDocument is a card side as a page of its own: like Anki's own reviewer (the note type's
-// CSS, the body classed "card cardN"), with what can't be shown safely taken out and the
+// CSS, the body classed "card cardN", plus Anki's night mode classes when night), with what can't be shown safely taken out and the
 // collection's images and sounds put inline. media fetches a file from the collection.
-func cardDocument(content, css string, ord int, media func(string) ([]byte, error)) []byte {
+func cardDocument(content, css string, ord int, night bool, media func(string) ([]byte, error)) []byte {
 	body := &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div,
 		Attr: []html.Attribute{{Key: "id", Val: "qa"}}}
 	nodes, err := html.ParseFragment(strings.NewReader(content), body)
@@ -157,10 +166,14 @@ func cardDocument(content, css string, ord int, media func(string) ([]byte, erro
 	cleanNode(body, media, &budget)
 
 	var out bytes.Buffer
-	out.WriteString(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>`)
-	out.WriteString(`html{-webkit-text-size-adjust:100%}body{margin:0;padding:20px;overflow-wrap:break-word}img{max-width:100%;height:auto}audio{display:block;margin:8px auto}` + "\n")
+	htmlClass, bodyClass, base := "", "card card"+strconv.Itoa(ord+1), cardBaseLight
+	if night {
+		htmlClass, bodyClass, base = ` class="night-mode"`, bodyClass+" nightMode night_mode", cardBaseNight
+	}
+	out.WriteString(`<!doctype html><html` + htmlClass + `><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>`)
+	out.WriteString(cardBase + base + "\n")
 	out.WriteString(strings.ReplaceAll(css, "</", `<\/`))
-	out.WriteString(`</style></head><body class="card card` + strconv.Itoa(ord+1) + `">`)
+	out.WriteString(`</style></head><body class="` + bodyClass + `">`)
 	html.Render(&out, body)
 	out.WriteString(`</body></html>`)
 	return out.Bytes()
