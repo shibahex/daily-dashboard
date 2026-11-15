@@ -249,6 +249,7 @@
   // streams its answer back as JSON lines.
   async function answerOnServer(question, items = []) {
     const reply = current = { role: "assistant", text: "", tools: [] };
+    const mine = chat; // New chat swaps in another: this answer then stops without touching it
     const same = chat.server?.provider === setup.provider;
     const history = same ? "" : historyText();
     const images = items.filter(i => i.kind === "image"), files = items.filter(i => i.kind !== "image");
@@ -259,7 +260,7 @@
       question || "(The user sent what's attached without a message.)"].join("\n\n");
     const attachments = [...images.map((i, n) => ({ kind: "image", name: `image ${n + 1}.jpg`, mediaType: i.mediaType, data: i.data })),
       ...pdfs.map(f => ({ kind: "pdf", name: f.name, mediaType: "application/pdf", data: f.data }))];
-    busy = new AbortController();
+    const controller = busy = new AbortController();
     renderAll();
     let changedNotes = [], newParagraph = false, drawing = false;
     const byID = {};
@@ -275,16 +276,16 @@
         notes: JSON.stringify(notes), attachments: attachments.length ? JSON.stringify(attachments) : "",
       };
       for (const [k, v] of Object.entries(fields)) body.set(k, v);
-      const response = await fetch("/assistant/run", { method: "POST", body, signal: busy.signal, headers: { "HX-Request": "true" } });
+      const response = await fetch("/assistant/run", { method: "POST", body, signal: controller.signal, headers: { "HX-Request": "true" } });
       if (!response.ok) {
         const text = await response.text();
         let message = text;
         try { message = JSON.parse(text).error || text; } catch {}
         throw new Error(message || response.statusText);
       }
-      if (!same) chat.server = { provider: setup.provider, session: "" };
+      if (!same) mine.server = { provider: setup.provider, session: "" };
       await readLines(response, e => {
-        if (e.type === "session" && e.id) chat.server = { provider: setup.provider, session: e.id };
+        if (e.type === "session" && e.id) mine.server = { provider: setup.provider, session: e.id };
         else if (e.type === "text") {
           if (newParagraph && reply.text) reply.text += "\n\n";
           newParagraph = false;
@@ -313,11 +314,12 @@
     } catch (e) {
       reply.error = e.name === "AbortError" ? "Stopped" : e.message;
     } finally {
+      if (chat !== mine) return;
       chat.api.push({ role: "user", content: items.length
         ? [...images.map(imageBlock), ...files.map(fileBlock), { type: "text", text: question || "(What's attached.)" }] : question });
       if (reply.text) chat.api.push({ role: "assistant", content: reply.text });
       chat.api = validHistory(chat.api);
-      busy = current = null;
+      if (busy === controller) busy = current = null;
       renderReply(reply);
       renderControls();
       await saveChat();
@@ -822,11 +824,12 @@
     if (onServer()) return answerOnServer(question, items);
     const images = items.filter(i => i.kind === "image"), files = items.filter(i => i.kind !== "image");
     const reply = current = { role: "assistant", text: "", tools: [] };
+    const mine = chat; // New chat swaps in another: this answer then stops without touching it
     chat.messages.push({ role: "user", text: question, ...(images.length ? { images: images.map(i => i.thumb) } : {}), ...shownFiles(files) }, reply);
     chat.api.push({ role: "user", content: items.length
       ? [...images.map(imageBlock), ...files.map(fileBlock), ...(question ? [{ type: "text", text: question }] : [])] : question });
     chat.api = validHistory(chat.api);
-    busy = new AbortController();
+    const controller = busy = new AbortController();
     renderAll();
     const stream = setup.provider === "local" ? streamLocal : streamClaude;
     let paragraphs = [];
@@ -843,7 +846,7 @@
     try {
       for (let turn = 0; turn < MAX_TURNS; turn++) {
         let streamed = "", drawing = false;
-        const { content, stop } = await stream(busy.signal, soFar => {
+        const { content, stop } = await stream(controller.signal, soFar => {
           waiting = false;
           reply.text = [...paragraphs, soFar].filter(Boolean).join("\n\n");
           if (!drawing) { drawing = true; requestAnimationFrame(() => { drawing = false; renderReply(reply); }); }
@@ -852,7 +855,7 @@
         content.filter(b => b.type === "text").forEach(b => { streamed += b.text; });
         if (streamed) paragraphs.push(streamed);
         reply.text = paragraphs.join("\n\n");
-        chat.api.push({ role: "assistant", content });
+        mine.api.push({ role: "assistant", content });
         const sources = sourcesOf(content, reply.sources || []);
         if (sources.length) reply.sources = sources;
         renderReply(reply);
@@ -862,7 +865,7 @@
         if (stop !== "tool_use" || !calls.length) break;
         const results = [];
         for (const call of calls) {
-          if (needsAsking(call.name) && !await askFirst(reply, call, busy.signal)) {
+          if (needsAsking(call.name) && !await askFirst(reply, call, controller.signal)) {
             reply.tools.push({ label: toolLabel(call.name), detail: "not allowed", error: true });
             results.push({ type: "tool_result", tool_use_id: call.id, is_error: true,
               content: "The user didn't allow this. Don't try it again unless they ask; say what you would have done." });
@@ -872,20 +875,21 @@
           const shown = { label: toolLabel(call.name), detail: toolDetail(call.input) };
           reply.tools.push(shown);
           renderReply(reply);
-          const result = await runTool(call, busy.signal);
+          const result = await runTool(call, controller.signal);
           shown.error = !!result.isError;
           results.push({ type: "tool_result", tool_use_id: call.id, content: result.text || "(no output)", is_error: !!result.isError });
         }
-        chat.api.push({ role: "user", content: results });
+        mine.api.push({ role: "user", content: results });
         renderReply(reply);
       }
     } catch (e) {
       reply.error = e.name === "AbortError" ? "Stopped" : e.message;
-      chat.api = validHistory(chat.api);
+      mine.api = validHistory(mine.api);
     } finally {
       clearTimeout(slowTimer);
       if (waiting) { waiting = false; watchLocal(); }
-      busy = current = null;
+      if (chat !== mine) return;
+      if (busy === controller) busy = current = null;
       renderReply(reply);
       renderControls();
       await saveChat();
@@ -933,6 +937,7 @@
   }
 
   function renderReply(reply) {
+    if (!chat.messages.includes(reply)) return; // from a chat New chat replaced
     const log = $("log");
     const last = log.lastElementChild;
     const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
@@ -1069,9 +1074,12 @@
     const fresh = el("button", { type: "button", className: "pill", title: "Start over" }, "New chat");
     fresh.onclick = async () => {
       if (chat.messages.length && !confirm(busy ? "Stop this answer and start a new chat?" : "Start a new chat?")) return;
-      await stopAnswer();
+      // Force stop: the answer is cut off and left to wind down on its own (it no longer saves).
+      busy?.abort();
+      busy = current = answering = null;
       chat = { messages: [], api: [], seq: chat.seq };
       renderAll();
+      await saving;
       await saveChat();
     };
     $("tools").replaceChildren(...parts, model, fresh);
@@ -1194,7 +1202,7 @@
       field.value = "";
       attached = [];
       renderAttached();
-      answering = answer(question, items).finally(() => { answering = null; });
+      const run = answering = answer(question, items).finally(() => { if (answering === run) answering = null; });
     });
     // Images and files come from the button, a paste or a drop.
     const files = $("files");

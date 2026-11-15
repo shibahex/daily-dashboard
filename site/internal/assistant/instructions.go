@@ -81,7 +81,8 @@ lifting_routine_save creates or edits routines (send the whole routine, ids incl
 lifting_finish start and finish a workout (finishing ticks its task or logs its time, as the Lifting tab
 does); lifting_discard, lifting_workout_delete and lifting_rename only when the user asks. time_* read and
 change Timewarrior. Tasks (the Tasks tab, and the tasks on the Today tab) are the Taskwarrior tools'
-(tasks_*): if you don't have them, tell the user to turn on Taskwarrior in the chat's MCPs. Only change
+(tasks_*): if you don't have them, tell the user to turn on Taskwarrior in the chat's MCPs, or if it
+isn't there, ask an admin to allow it on the Admin page. Only change
 what the user asked for, and after a change, say what changed.`,
 	"myfitnesspal": `MyFitnessPal: the fitness_* tools read and write the user's real diary. To log food, search
 first, prefer verified matches and foods the user has logged before, then say exactly what you logged

@@ -15,7 +15,14 @@
 .deck .counts span { min-width: 26px; text-align: right; }
 .deck .counts .z { opacity: .3; font-weight: 400; }
 .c-new { color: var(--anki-new); } .c-learn { color: var(--anki-learn); } .c-due { color: var(--anki-due); }
-.deck-head { display: flex; justify-content: flex-end; gap: 10px; font-size: 11.5px; color: var(--muted); padding: 0 82px 4px 0; }
+.deck-head { display: flex; justify-content: flex-end; gap: 10px; font-size: 11.5px; color: var(--muted); padding: 0 68px 4px 0; }
+/* The deck tree: a deck with subdecks opens and closes; the arrow lines up with the others' space. */
+.deck .tw { flex: none; width: 14px; margin-right: -4px; color: var(--muted); font-size: 11px; transition: transform .15s; }
+.deck-group > summary { list-style: none; cursor: pointer; }
+.deck-group > summary::-webkit-details-marker { display: none; }
+.deck-group > summary .tw::before { content: "▶"; }
+.deck-group[open] > summary .tw { transform: rotate(90deg); }
+.deck-group > summary:hover .name { color: var(--accent); }
 .deck-head span { min-width: 26px; text-align: right; }
 .anki-form { display: flex; flex-direction: column; gap: 10px; }
 .anki-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
@@ -53,13 +60,16 @@ a.edit-btn { text-decoration: none; }
    colours from the note type. */
 .anki-review { display: flex; flex-direction: column; gap: 12px; max-width: 760px; margin: 0 auto; }
 .review-head { display: flex; align-items: center; justify-content: space-between; }
-.review-head .counts { gap: 14px; font-weight: 600; }
-.review-card { width: 100%; height: 55vh; min-height: 260px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.review-head .counts { display: flex; gap: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.review-card { display: block; width: 100%; height: 60vh; min-height: 260px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .review-actions { display: flex; justify-content: center; }
-.review-actions .primary { min-width: 200px; }
+.review-actions .primary { min-width: 220px; padding: 9px 18px; font-size: 14px; font-weight: 600; }
+.review-actions .primary:hover { filter: brightness(1.08); }
 .review-actions.answers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.review-actions.answers button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; }
-.review-actions.answers small { font-size: 11px; color: var(--muted); font-weight: 400; }
-.review-actions .ease-1 { border-color: var(--warn); color: var(--warn); }
-.review-actions .ease-3 { border-color: var(--good); color: var(--good); }
+.review-actions.answers button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 4px; font-size: 14px; font-weight: 600; border-radius: 8px; background: var(--bg); }
+.review-actions.answers small { font-size: 11.5px; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.review-actions .ease-1 { color: var(--warn); } .review-actions .ease-1:hover { border-color: var(--warn); background: var(--warn-soft); }
+.review-actions .ease-2 { color: var(--skip); } .review-actions .ease-2:hover { border-color: var(--skip); background: var(--skip-soft); }
+.review-actions .ease-3 { color: var(--good); } .review-actions .ease-3:hover { border-color: var(--good); background: var(--good-soft); }
+.review-actions .ease-4 { color: var(--anki-new); } .review-actions .ease-4:hover { border-color: var(--anki-new); background: var(--accent-soft); }
 .review-done { text-align: center; padding: 24px 8px; }

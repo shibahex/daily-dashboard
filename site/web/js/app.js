@@ -350,3 +350,28 @@ document.addEventListener("visibilitychange", () => {
 setInterval(() => {
   if (new Date().toDateString() !== loadedOn && !document.hidden && !hasOpenPanel(document.body)) location.reload();
 }, 60_000);
+
+// Anki cards: the frame asks for Anki's night mode when the page is dark, so the note type's
+// own dark colours apply (the card page can't run scripts to find out itself).
+const darkScheme = matchMedia("(prefers-color-scheme: dark)");
+function loadCardFrames(root) {
+  root.querySelectorAll?.("iframe.review-card[data-src]").forEach(frame => {
+    frame.src = frame.dataset.src + (darkScheme.matches ? "&night=1" : "");
+  });
+}
+htmx.onLoad(loadCardFrames);
+darkScheme.addEventListener("change", () => loadCardFrames(document));
+
+// ---------- Anki deck tree: open decks stay open ----------
+
+let openDecks = new Set();
+try { openDecks = new Set(JSON.parse(localStorage.getItem("openDecks") || "[]")); } catch {}
+document.addEventListener("toggle", event => {
+  const deck = event.target.dataset?.deck;
+  if (deck === undefined) return;
+  event.target.open ? openDecks.add(deck) : openDecks.delete(deck);
+  try { localStorage.setItem("openDecks", JSON.stringify([...openDecks])); } catch {}
+}, true);
+htmx.onLoad(root => root.querySelectorAll?.("details[data-deck]").forEach(details => {
+  if (openDecks.has(details.dataset.deck)) details.open = true;
+}));
