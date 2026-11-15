@@ -258,11 +258,11 @@ Your notes are only as private as the scripts that handle them, and those come f
 
 | Script | Hash |
 |---|---|
-| `app.js` | `sha384-UsbxVZpVY8XkxIoXZkVaaJeY2zCDaSLt5GI7GvevBaGosQ7qrC5crm8l1wbq85Ej` |
+| `app.js` | `sha384-WJ8rmMf7nKLbG8Yo0/YXxHZ4z2rn83JZ8wEoN+yIhNnZa0Ot53dFmGny74pD/02L` |
 | `keys.js` | `sha384-nwe1d2+ABaJt3Q/12zr1QRW8BolKLItadMXGeqOorCsyP4qfCfXFCb1JdeSaVU2g` |
 | `notes.js` | `sha384-UWscNZxtDd4IRrRR+hHR+DwTyw0BV5aks0lQnveKJvaDyoGVsPnEFe03oV5wCQ4c` |
 | `backup.js` | `sha384-Y/pu3exPYWdYgVyNW/qbSljWfBE5nxJTGCj/X/XM4YXwnnbu3HvijZaMlMKshMIJ` |
-| `assistant.js` | `sha384-ts5Bn8Q8qfBNiNl857oOE2RvCe5DGrVJfVL6+7gMdWX4jqNzwjMAvFL4YGrWdFF9` |
+| `assistant.js` | `sha384-EcGIc4SnbK/wV6APcfIW8BzhVsfYlo3dSIOa4gv18V4gpoZrZov1a1A5/myUTx+U` |
 | `htmx.js` | `sha384-HGfztofotfshcF7+8n44JQL2oJmowVChPTg48S+jvZoztPfvwD79OC/LTtG6dMp+` |
 | `htmx-sse.js` | `sha384-fw+eTlCc7suMV/1w/7fr2/PmwElUIt5i82bi+qTiLXvjRXZ2/FkiTNA/w0MhXnGI` |
 | `marked.js` | `sha384-IvVdUXkhyoD0shbjhiiOnuiTbervTaB0VJcnEcg3shUAMVOOF6lKj4ozJrCwvz6s` |
