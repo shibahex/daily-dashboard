@@ -86,6 +86,38 @@ func decksView(overview anki.Overview, server bool) ankiDecksView {
 	return view
 }
 
+// deckNode is a deck in the deck tree, with its subdecks.
+type deckNode struct {
+	anki.Deck
+	Cards    int // in it and its subdecks
+	Server   bool
+	Children []deckNode
+}
+
+// Tree is the decks as a tree: each deck under its parent, in the overview's order.
+func (v ankiDecksView) Tree() []deckNode {
+	names := map[string]bool{}
+	for _, d := range v.Overview.Decks {
+		names[d.Name] = true
+	}
+	var children func(parent string) []deckNode
+	children = func(parent string) []deckNode {
+		var nodes []deckNode
+		for _, d := range v.Overview.Decks {
+			i := strings.LastIndex(d.Name, "::")
+			under := ""
+			if i >= 0 && names[d.Name[:i]] {
+				under = d.Name[:i]
+			}
+			if under == parent {
+				nodes = append(nodes, deckNode{Deck: d, Cards: v.Overview.CardsIn(d), Server: v.Server, Children: children(d.Name)})
+			}
+		}
+		return nodes
+	}
+	return children("")
+}
+
 // reviewBars are the last `days` days of reviews, for a small bar chart.
 func reviewBars(reviews anki.ReviewsByDay, days int) []reviewBar {
 	today := startOfDay(time.Now())
