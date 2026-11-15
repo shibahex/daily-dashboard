@@ -33,8 +33,17 @@ jobs:
           purge-primary-key: never
       # The guide goes into the image: give it this commit's script hashes, even before the
       # Script hashes workflow commits them.
-      - run: nix develop --command go run ./cmd/scripthashes
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: site/go.mod
+          cache: false
+
+      - run: go run ./cmd/scripthashes
         working-directory: site
+
+      - id: meta
+        uses: docker/metadata-action@v5
+
       - id: meta
         uses: docker/metadata-action@v5
         with:
