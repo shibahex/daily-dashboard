@@ -206,7 +206,7 @@
 {{define "anki-review"}}
 <div class="anki-top">
   <div class="chat-badge">{{template "icon-cards"}}</div>
-  <div class="chat-title"><b>{{or .Deck "Study"}}</b><span class="small muted">Space shows the answer · 1–4
+  <div class="chat-title"><b>{{or .Deck "Study"}}</b><span class="small muted key-hint">Space shows the answer · 1–4
       answer</span></div>
   <span class="chat-tools"><a class="pill" href="/anki">← Decks</a></span>
 </div>
@@ -230,7 +230,7 @@
     <button class="sm ghost" hx-post="/anki/review/undo" hx-vals="{{vals " deck" .Deck}}" title="Undo the last answer">↶
       Undo</button>
   </div>
-  <iframe class="review-card" sandbox data-src="{{.CardURL}}" title="Card"></iframe>
+  <iframe class="review-card" sandbox="allow-scripts" data-src="{{.CardURL}}" title="Card"></iframe>
   {{if eq .Side "q"}}
   <div class="review-actions"><button class="sm primary" hx-get="/anki/review/panel" hx-vals="{{vals " deck" .Deck "id"
       $card.ID "reps" $card.Reps "side" "a" }}" hx-trigger="click, keyup[key==' '] from:body">Show answer</button></div>

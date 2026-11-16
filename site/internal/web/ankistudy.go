@@ -20,9 +20,14 @@ import (
 // next card's front, then its back and the four answers, scheduled by Anki itself.
 //
 // A card's HTML comes from the user's decks, shared ones included, so it's untrusted: it's
-// served on its own URL (ankiReviewCard) with scripts, frames and links to elsewhere removed, its
+// served on its own URL (ankiReviewCard) with frames and links to elsewhere removed, its
 // images and sounds put inline, a policy that allows nothing else, and a sandbox, and shown in a
 // sandboxed frame. It never runs in the dashboard's pages.
+//
+// Its own scripts do run (note types like "show more" buttons need them), but only in that
+// frame: the sandbox has no allow-same-origin, so the page has an opaque origin and can't touch
+// the dashboard's cookies, storage or DOM, and the policy forbids every network request, popup
+// and navigation. The dashboard doesn't listen to messages from the frame.
 
 type ankiReviewView struct {
 	Deck    string
@@ -88,10 +93,12 @@ func (ui *UI) ankiReviewUndo(w http.ResponseWriter, r *http.Request) {
 	ui.render(w, "anki-review-panel", ui.ankiReview(r, r.FormValue("deck"), "q"))
 }
 
-// cardPolicy lets a card's page show only what's inside it: no scripts (sandbox), nothing
-// loaded from anywhere, framed only by the dashboard.
-const cardPolicy = "default-src 'none'; img-src data:; media-src data:; font-src data:; style-src 'unsafe-inline'; " +
-	"base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox"
+// cardPolicy lets a card's page show only what's inside it: its own inline scripts and styles
+// (in a sandbox with an opaque origin), nothing loaded from or sent anywhere, framed only by the
+// dashboard.
+const cardPolicy = "default-src 'none'; img-src data:; media-src data:; font-src data:; " +
+	"style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; " +
+	"base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts"
 
 // ankiReviewCard is one side of the card being studied, as its own page for the frame.
 func (ui *UI) ankiReviewCard(w http.ResponseWriter, r *http.Request) {
@@ -135,7 +142,7 @@ var mediaTypes = map[string]string{
 
 // droppedElements are removed with everything inside them.
 var droppedElements = map[atom.Atom]bool{
-	atom.Script: true, atom.Iframe: true, atom.Frame: true, atom.Frameset: true, atom.Object: true,
+	atom.Iframe: true, atom.Frame: true, atom.Frameset: true, atom.Object: true,
 	atom.Embed: true, atom.Applet: true, atom.Link: true, atom.Meta: true, atom.Base: true,
 	atom.Form: true, atom.Noscript: true, atom.Template: true,
 }
@@ -144,6 +151,7 @@ var droppedElements = map[atom.Atom]bool{
 // font, so a note type that sets none still fits in.
 const (
 	cardBase = `html{-webkit-text-size-adjust:100%}body{margin:0;padding:20px;overflow-wrap:break-word;font:18px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}` +
+		`button,summary,[onclick]{cursor:pointer;touch-action:manipulation}@media(max-width:520px){body{padding:14px}}` +
 		`img{max-width:100%;height:auto}audio{display:block;margin:8px auto;max-width:100%}`
 	cardBaseLight = `:root{color-scheme:light}body{background:#fff;color:#1d1d1b}`
 	cardBaseNight = `:root{color-scheme:dark}body{background:#1e1f1c;color:#ecebe6}`
@@ -201,9 +209,9 @@ func cleanAttributes(n *html.Node, media func(string) ([]byte, error), budget *i
 	for _, a := range n.Attr {
 		key := strings.ToLower(a.Key)
 		switch {
-		case strings.HasPrefix(key, "on"), key == "srcset", key == "formaction", key == "action",
+		case key == "srcset", key == "formaction", key == "action",
 			key == "xlink:href", key == "background", key == "poster", key == "ping":
-			continue
+			continue // (on* handlers stay: the sandbox and policy contain them)
 		case key == "data-sound":
 			sound = a.Val
 			continue

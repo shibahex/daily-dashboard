@@ -61,7 +61,7 @@ a.edit-btn { text-decoration: none; }
 .anki-review { display: flex; flex-direction: column; gap: 12px; max-width: 760px; margin: 0 auto; }
 .review-head { display: flex; align-items: center; justify-content: space-between; }
 .review-head .counts { display: flex; gap: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.review-card { display: block; width: 100%; height: 60vh; min-height: 260px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.review-card { display: block; width: 100%; height: 60vh; height: 62dvh; min-height: 260px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .review-actions { display: flex; justify-content: center; }
 .review-actions .primary { min-width: 220px; padding: 9px 18px; font-size: 14px; font-weight: 600; }
 .review-actions .primary:hover { filter: brightness(1.08); }
@@ -73,3 +73,35 @@ a.edit-btn { text-decoration: none; }
 .review-actions .ease-3 { color: var(--good); } .review-actions .ease-3:hover { border-color: var(--good); background: var(--good-soft); }
 .review-actions .ease-4 { color: var(--anki-new); } .review-actions .ease-4:hover { border-color: var(--anki-new); background: var(--accent-soft); }
 .review-done { text-align: center; padding: 24px 8px; }
+
+/* Phones and tablets: finger-sized controls, the card as tall as the screen allows, and the
+   answer buttons pinned to the bottom so they stay in reach while a long card scrolls. */
+@media (hover: none) { .key-hint { display: none; } }
+@media (pointer: coarse) {
+  .anki-review button, .anki-review a.sm-button, .deck .sm-button, .deck button.sm, .anki-search .sm, .anki-form-foot .sm { min-height: 44px; }
+  .note .acts .icon { min-width: 40px; min-height: 40px; }
+  .deck { min-height: 48px; }
+  .anki-form .primary { padding-left: 20px; padding-right: 20px; }
+  button, summary, select { touch-action: manipulation; }
+}
+@media (max-width: 700px) {
+  /* 16px stops iOS zooming the page when a field is focused */
+  .anki-form .txt, .anki-note-edit .txt, .anki-search input, .anki-form select, .anki-form textarea, .anki-note-edit textarea { font-size: 16px; }
+  .anki-form .row2 { grid-template-columns: minmax(0, 1fr); }
+  .anki-top { gap: 8px; }
+  .anki-top .chat-tools { margin-left: auto; }
+  .deck-head { padding-right: 76px; }
+  .deck .counts { gap: 6px; }
+  .deck .counts span, .deck-head span { min-width: 22px; }
+  .note { flex-wrap: wrap; }
+  .note .acts { width: 100%; justify-content: flex-end; }
+
+  main#tab-anki { padding-left: 8px; padding-right: 8px; }
+  .anki-review { padding: 10px; gap: 10px; border-radius: 10px; }
+  .review-card { height: calc(100vh - 290px); height: calc(100dvh - 290px); min-height: 220px; }
+  .review-actions { position: sticky; bottom: 0; z-index: 2; margin: 0 -10px -10px; padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: var(--panel); border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; }
+  .review-actions .primary { width: 100%; min-width: 0; min-height: 52px; font-size: 16px; }
+  .review-actions.answers { gap: 6px; }
+  .review-actions.answers button { min-height: 56px; font-size: 15px; padding: 6px 2px; }
+}

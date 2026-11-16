@@ -8,7 +8,8 @@ import (
 	"dashboard/internal/anki"
 )
 
-// A card from a shared deck can carry anything: only what can't run or reach elsewhere stays,
+// A card from a shared deck can carry anything: only what can't reach elsewhere stays (its own
+// scripts and handlers run, but only in the sandboxed frame, see TestCardPolicyContainsScripts),
 // and the collection's own images and sounds come inline.
 func TestCardDocumentKeepsOnlyWhatIsSafe(t *testing.T) {
 	media := map[string][]byte{"cat.png": []byte("PNG"), "word.mp3": []byte("MP3"), "notes.txt": []byte("hi")}
@@ -26,16 +27,38 @@ func TestCardDocumentKeepsOnlyWhatIsSafe(t *testing.T) {
 		t.Errorf("the note type's CSS closed its <style>:\n%s", head)
 	}
 
-	for _, bad := range []string{"<script", "onclick", "onerror", "evil.example", "javascript:", "<iframe", "<form",
+	for _, bad := range []string{"evil.example/pixel", "https://evil.example\"", "javascript:", "<iframe", "<form",
 		"secret.png", "<!--", "url(", "notes.txt"} {
 		if strings.Contains(body, bad) {
 			t.Errorf("%q survived:\n%s", bad, body)
 		}
 	}
-	for _, good := range []string{`<body class="card card2">`, "Capital of <b>France</b>?", ".card{font-size:20px}",
+	for _, good := range []string{`onclick="steal()"`, "<script>fetch(", `<body class="card card2">`, "Capital of <b>France</b>?", ".card{font-size:20px}",
 		`src="data:image/png;base64,UE5H"`, `src="data:audio/mpeg;base64,TVAz"`, ".front{color:red}", "<circle", "link</a>"} {
 		if !strings.Contains(page, good) {
 			t.Errorf("%q is missing:\n%s", good, page)
+		}
+	}
+}
+
+// A "show more" button on a card needs its script: it runs, but the page can't talk to anything.
+func TestCardPolicyContainsScripts(t *testing.T) {
+	for _, want := range []string{"default-src 'none'", "script-src 'unsafe-inline'", "connect-src 'none'", "form-action 'none'",
+		"sandbox allow-scripts"} {
+		if !strings.Contains(cardPolicy, want) {
+			t.Errorf("cardPolicy lacks %q: %s", want, cardPolicy)
+		}
+	}
+	if strings.Contains(cardPolicy, "allow-same-origin") || strings.Contains(cardPolicy, "allow-top-navigation") ||
+		strings.Contains(cardPolicy, "allow-popups") {
+		t.Errorf("cardPolicy gives the card too much: %s", cardPolicy)
+	}
+	button := `<button id="more" onclick="show()">show more</button><div id="x" style="display:none">It's more than that.</div>` +
+		`<script>function show(){document.getElementById("x").style.display="block"}</script>`
+	page := string(cardDocument(button, "", 0, false, nil))
+	for _, want := range []string{`onclick="show()"`, "function show()", "show more"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("%q missing:\n%s", want, page)
 		}
 	}
 }
@@ -82,7 +105,7 @@ func TestAnkiServerTemplatesRender(t *testing.T) {
 	}
 	// The review frame points at the card, sandboxed.
 	page, _ := ui.renderToHTML("anki-review-panel", ankiReviewView{Deck: "Japanese::Verbs", Study: study, Side: "q"})
-	if !strings.Contains(string(page), `<iframe class="review-card" sandbox data-src="/anki/review/card?deck=Japanese%3A%3AVerbs&amp;id=17&amp;reps=2&amp;side=q"`) {
+	if !strings.Contains(string(page), `<iframe class="review-card" sandbox="allow-scripts" data-src="/anki/review/card?deck=Japanese%3A%3AVerbs&amp;id=17&amp;reps=2&amp;side=q"`) {
 		t.Errorf("frame: %s", page)
 	}
 }
