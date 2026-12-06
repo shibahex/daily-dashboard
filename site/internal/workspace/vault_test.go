@@ -162,10 +162,10 @@ func TestTokenUnlocks(t *testing.T) {
 	if _, err := m.SignIn(u, "pw", "rc", "session"); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.SetToken(u, "dd_token-1"); err != nil {
+	if err := m.SetToken(u, auth.ByToken, "dd_token-1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.SetToken(u, "dd_token-2"); err != nil { // a new token replaces the old one
+	if err := m.SetToken(u, auth.ByToken, "dd_token-2"); err != nil { // a new token replaces the old one
 		t.Fatal(err)
 	}
 	m.Lock(u.ID)

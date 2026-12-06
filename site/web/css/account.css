@@ -50,6 +50,11 @@ a.sign-in-btn { display: block; text-align: center; text-decoration: none; borde
 .ai-settings h3 { margin: 6px 0 0; font-size: 15px; }
 .badge.on { background: var(--accent-soft); color: var(--accent); }
 #ai-settings, #server-ai { scroll-margin-top: 24px; }
+/* The MCP endpoints for other apps: each MCP's name beside its address, and an example config. */
+.mcp-endpoints { display: flex; flex-direction: column; gap: 10px; }
+.mcp-endpoints p { margin: 0; }
+.endpoint-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; align-items: center; font-size: 14px; font-weight: 600; }
+.mcp-endpoints pre { margin: 8px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--chip); color: var(--ink); font-size: 12.5px; overflow-x: auto; }
 #ai-settings:target, #server-ai:target { animation: point-at 2.4s ease-out; }
 @keyframes point-at {
   0%, 40% { box-shadow: 0 0 0 3px var(--accent); }

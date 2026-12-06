@@ -83,6 +83,9 @@ func TestEncryptionTemplatesRender(t *testing.T) {
 		{"ai-card", connectionsView{ModelServers: []string{"https://models.example.lan", "http://box.lan:11434"}}, `data-model-servers="https://models.example.lan http://box.lan:11434"`},
 		{"admin", adminView{ModelServers: []string{"https://models.example.lan", "http://box.lan:11434"}}, "https://models.example.lan\nhttp://box.lan:11434</textarea>"},
 		{"account", accountView{Tab: "ai", Connections: connectionsView{ServerAllowed: true}}, "Turn it on"},
+		{"account", accountView{Tab: "ai", Connections: connectionsView{Endpoints: mcpEndpointsView{
+			Endpoints: []mcpEndpointView{{ID: "anki", Label: "Anki", URL: "https://x/mcp/anki"}}}}}, `value="https://x/mcp/anki"`},
+		{"mcp-endpoints", mcpEndpointsView{NewToken: "dd_mcp_new", HasToken: true}, "Replace token"},
 		{"account", accountView{Tab: "privacy", Sealed: true}, "recovery code"},
 		{"account", accountView{Tab: "data", DataParts: dataParts}, `data-part="tasks"`},
 		{"account", accountView{Username: "me", Sealed: true}, `data-keys="password" data-sealed`},

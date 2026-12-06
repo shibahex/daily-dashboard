@@ -170,7 +170,7 @@ func (ui *UI) assistantSettings(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	ui.tools().close(user.ID) // the next tool list follows the new MCPs
+	ui.tools().close(user.ID, "chat") // the next tool list follows the new MCPs
 	writeNoStoreJSON(w, map[string]bool{"ok": true})
 }
 
@@ -264,7 +264,7 @@ func (ui *UI) assistantTool(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	result, err := client.Call(ctx, tool, json.RawMessage(r.FormValue("input")))
 	if err != nil {
-		ui.tools().close(user.ID) // a server that failed is started again next time
+		ui.tools().close(user.ID, "chat") // a server that failed is started again next time
 		result = mcp.Result{Text: problem.Public(err), IsError: true}
 	}
 	if assistant.ChangesDiary(server + toolSep + tool) {
@@ -286,8 +286,11 @@ type toolSession struct {
 }
 
 type toolSessions struct {
-	mu     sync.Mutex
-	byUser map[string]*toolSession
+	mu sync.Mutex
+	// running are the sessions by "<user id>/<use>": a user's chat has one ("chat"), and so does
+	// each MCP endpoint they use (its MCP's name, mcpendpoints.go), so the chat's switches don't
+	// stop an endpoint's MCP.
+	running map[string]*toolSession
 }
 
 var (
@@ -298,20 +301,20 @@ var (
 // tools are the users' tool sessions; idle ones are stopped after 10 minutes.
 func (ui *UI) tools() *toolSessions {
 	toolsOnce.Do(func() {
-		toolsAll = &toolSessions{byUser: map[string]*toolSession{}}
+		toolsAll = &toolSessions{running: map[string]*toolSession{}}
 		go func() {
 			for range time.Tick(time.Minute) {
 				toolsAll.closeIdle(10 * time.Minute)
 			}
 		}()
 		if ui.Workspaces != nil {
-			ui.Workspaces.OnLock = toolsAll.close // locked data: its tools stop too
+			ui.Workspaces.OnLock = toolsAll.closeUser // locked data: its tools stop too
 		}
 	})
 	return toolsAll
 }
 
-// open is the user's session for their turned-on, ready MCPs, started if needed.
+// open is the chat's session for the user's turned-on, ready MCPs, started if needed.
 func (ts *toolSessions) open(ui *UI, user auth.User, ws *workspace.Workspace) (*toolSession, error) {
 	var names []string
 	for _, name := range allowedMCPs(user.Policy, ws.Conversations.Load()) {
@@ -319,50 +322,71 @@ func (ts *toolSessions) open(ui *UI, user auth.User, ws *workspace.Workspace) (*
 			names = append(names, name)
 		}
 	}
-	key := strings.Join(names, ",")
+	return ts.openFor(ui, user.ID, "chat", ws, names)
+}
+
+// openFor is the user's session for a use, running the MCPs names: started if needed, and
+// started again when it ran others.
+func (ts *toolSessions) openFor(ui *UI, userID, use string, ws *workspace.Workspace, names []string) (*toolSession, error) {
+	id, key := userID+"/"+use, strings.Join(names, ",")
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
-	if s := ts.byUser[user.ID]; s != nil {
+	if s := ts.running[id]; s != nil {
 		if s.key == key {
 			s.used = time.Now()
 			return s, nil
 		}
 		s.stop()
-		delete(ts.byUser, user.ID)
+		delete(ts.running, id)
 	}
-	s, err := startTools(ui, ws, names)
+	s, err := startTools(ui, ws, names, "agent-tools/"+use)
 	if err != nil {
 		return nil, sandbox.Explain(err)
 	}
 	s.key = key
-	ts.byUser[user.ID] = s
+	ts.running[id] = s
 	return s, nil
 }
 
-func (ts *toolSessions) close(userID string) {
+// close stops the user's session for a use.
+func (ts *toolSessions) close(userID, use string) {
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
-	if s := ts.byUser[userID]; s != nil {
+	id := userID + "/" + use
+	if s := ts.running[id]; s != nil {
 		s.stop()
-		delete(ts.byUser, userID)
+		delete(ts.running, id)
+	}
+}
+
+// closeUser stops all of a user's sessions: the chat's and the MCP endpoints'.
+func (ts *toolSessions) closeUser(userID string) {
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	for id, s := range ts.running {
+		if strings.HasPrefix(id, userID+"/") {
+			s.stop()
+			delete(ts.running, id)
+		}
 	}
 }
 
 func (ts *toolSessions) closeIdle(after time.Duration) {
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
-	for id, s := range ts.byUser {
+	for id, s := range ts.running {
 		if time.Since(s.used) > after {
 			s.stop()
-			delete(ts.byUser, id)
+			delete(ts.running, id)
 		}
 	}
 }
 
-// startTools starts each MCP server in its own sandbox, as the server-side AI's would be.
-func startTools(ui *UI, ws *workspace.Workspace, names []string) (*toolSession, error) {
+// startTools starts each MCP server in its own sandbox, as the server-side AI's would be, with
+// folder (in the user's folder) as its workspace.
+func startTools(ui *UI, ws *workspace.Workspace, names []string, folder string) (*toolSession, error) {
 	s := &toolSession{clients: map[string]*mcp.Client{}, lists: map[string][]mcp.Tool{}, used: time.Now(),
-		box: &toolSandbox{ui: ui, ws: ws}}
+		box: &toolSandbox{ui: ui, ws: ws, workspace: folder}}
 	if len(names) == 0 {
 		return s, nil
 	}

@@ -78,6 +78,11 @@ func (ui *UI) renderAdmin(w http.ResponseWriter, r *http.Request, saved string, 
 
 // inviteLink is at the address the admin is using (the server only answers at allowed ones).
 func (ui *UI) inviteLink(r *http.Request, code string) string {
+	return ui.siteURL(r) + "/invite?code=" + url.QueryEscape(code)
+}
+
+// siteURL is the dashboard's address as the request reached it, like https://health.example.lan.
+func (ui *UI) siteURL(r *http.Request) string {
 	host := r.Host
 	if name, _, err := net.SplitHostPort(r.Host); err == nil {
 		host = name
@@ -86,7 +91,7 @@ func (ui *UI) inviteLink(r *http.Request, code string) string {
 	if ui.HTTPS && host != "localhost" && host != "127.0.0.1" {
 		scheme = "https"
 	}
-	return scheme + "://" + r.Host + "/invite?code=" + url.QueryEscape(code)
+	return scheme + "://" + r.Host
 }
 
 func (ui *UI) invite(w http.ResponseWriter, r *http.Request) {

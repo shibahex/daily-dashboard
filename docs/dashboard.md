@@ -198,6 +198,10 @@ The AI runs **in your browser** (`web/js/assistant.js`): your browser talks to t
 - **Saving notes:** if your admin allows it, the AI can save a note when you ask. It asks you before replacing one, and the old text stays in the note's history.
 - The chat is encrypted in your browser like your notes, until **New chat**.
 
+### In other apps
+
+The same tools work from an AI app outside the dashboard, like a local model in LM Studio or Open WebUI. On the Account page's **AI** tab, **In other apps** makes your MCP token and lists an address for each MCP your admin allows (`https://<your dashboard>/mcp/dashboard`, `/mcp/myfitnesspal`, `/mcp/anki`, `/mcp/taskwarrior`). Add them to the app as MCP servers over HTTP (Streamable HTTP) with the header `Authorization: Bearer <your MCP token>`; the page shows an `mcp.json` to copy. They work on your own data like the chat's tools, but it's the app that decides whether to ask before a tool changes something. The token only works for these addresses.
+
 ### Web search
 
 **Web search** above the chat lets the AI search the web and read pages (off until you turn it on; an admin can turn it off for someone on the Admin page):

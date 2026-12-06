@@ -300,6 +300,7 @@ type connectionsView struct {
 	AnkiURL       string
 	AnkiTyped     string // the address and key from a failed Connect, so they don't type them again
 	AnkiKey       string
+	Endpoints     mcpEndpointsView // the AI tab's MCP endpoints
 	Error         string
 	Saved         string
 }
@@ -308,7 +309,7 @@ func (ui *UI) accountView(r *http.Request) accountView {
 	user := ui.user(r)
 	view := accountView{Tab: accountTab(r), Username: user.Username, Admin: user.IsAdmin(), Sessions: ui.Auth.SessionCount(user.ID),
 		Devices:  ui.Auth.Devices(user.ID, auth.SessionFrom(r)),
-		HasToken: ui.Auth.HasToken(user.ID), Connections: ui.connectionsView(r), Encrypted: ui.Workspaces.Encrypted(user), Sealed: sealedNotes(user), PlainStorage: user.PlainStorage,
+		HasToken: ui.Auth.HasToken(auth.ByToken, user.ID), Connections: ui.connectionsView(r), Encrypted: ui.Workspaces.Encrypted(user), Sealed: sealedNotes(user), PlainStorage: user.PlainStorage,
 		DataParts: dataParts}
 	return view
 }
@@ -328,6 +329,9 @@ func (ui *UI) connectionsView(r *http.Request) connectionsView {
 	}
 	for _, id := range auth.ServerProviders {
 		view.ServerAllowed = view.ServerAllowed || user.Policy.AllowsProvider(id)
+	}
+	if view.Tab == "ai" {
+		view.Endpoints = ui.mcpEndpointsView(r, "")
 	}
 	return view
 }
@@ -541,9 +545,9 @@ func (ui *UI) changePassword(w http.ResponseWriter, r *http.Request) {
 }
 
 func (ui *UI) makeToken(w http.ResponseWriter, r *http.Request) {
-	token, err := ui.Auth.NewToken(ui.user(r).ID)
+	token, err := ui.Auth.NewToken(auth.ByToken, ui.user(r).ID)
 	if err == nil {
-		err = ui.Workspaces.SetToken(ui.user(r), token)
+		err = ui.Workspaces.SetToken(ui.user(r), auth.ByToken, token)
 	}
 	if err != nil {
 		fail(w, err)
@@ -555,7 +559,7 @@ func (ui *UI) makeToken(w http.ResponseWriter, r *http.Request) {
 }
 
 func (ui *UI) removeToken(w http.ResponseWriter, r *http.Request) {
-	if err := ui.Auth.RemoveToken(ui.user(r).ID); err != nil {
+	if err := ui.Auth.RemoveToken(auth.ByToken, ui.user(r).ID); err != nil {
 		fail(w, err)
 		return
 	}

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"dashboard/internal/problem"
 	"dashboard/internal/tasks"
 	"dashboard/internal/taskwarrior"
 	"dashboard/internal/timewarrior"
@@ -284,6 +285,29 @@ func TestServeSpeaksMCP(t *testing.T) {
 	}
 	if len(called) != 1 || called[0] != `tasks_list {"limit":1}` {
 		t.Errorf("tools called: %q (only the known tool should be)", called)
+	}
+}
+
+func TestHandleWithAListedServer(t *testing.T) {
+	listed := Server{Name: "anki", Instructions: "Use findNotes first.",
+		List: func() ([]Tool, error) { return []Tool{{Name: "findNotes"}}, nil }}
+	call := func(tool string, arguments json.RawMessage) (Result, error) { return Result{Text: "ran " + tool}, nil }
+	if hello := string(listed.Handle([]byte(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`), call)); !strings.Contains(hello, `"instructions":"Use findNotes first."`) {
+		t.Errorf("initialize should give the instructions: %s", hello)
+	}
+	if answer := string(listed.Handle([]byte(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"findNotes"}}`), call)); !strings.Contains(answer, `"text":"ran findNotes"`) {
+		t.Errorf("a listed tool should run: %s", answer)
+	}
+	if answer := string(listed.Handle([]byte(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"tasks_list"}}`), call)); !strings.Contains(answer, "unknown tool") {
+		t.Errorf("only the listed tools should run: %s", answer)
+	}
+
+	broken := Server{Name: "anki", List: func() ([]Tool, error) { return nil, problem.Unavailablef("Anki isn't connected") }}
+	for _, method := range []string{"tools/list", "tools/call"} {
+		answer := string(broken.Handle([]byte(`{"jsonrpc":"2.0","id":4,"method":"`+method+`","params":{"name":"findNotes"}}`), call))
+		if !strings.Contains(answer, `"error"`) || !strings.Contains(answer, "Anki isn't connected") {
+			t.Errorf("%s should say why there are no tools: %s", method, answer)
+		}
 	}
 }
 

@@ -63,11 +63,11 @@ func slotName(kind, secret string) string { return kind + ":" + auth.Fingerprint
 func (m *Manager) Encrypted(user auth.User) bool { return m.encrypted(user) }
 
 // Unlock makes sure the request's user can use their data: anyone still in a plain folder (only
-// through the plugin's token) needs nothing; an encrypted user's data is decrypted with the key
-// copy for this session or token. kind and secret are auth.CredentialFrom's.
+// through a token) needs nothing; an encrypted user's data is decrypted with the key copy for
+// this session or token. kind and secret are auth.CredentialFrom's.
 func (m *Manager) Unlock(user auth.User, kind, secret string) error {
 	if !m.encrypted(user) {
-		if kind == auth.ByToken || user.PlainStorage {
+		if auth.IsToken(kind) || user.PlainStorage {
 			return nil // a plain folder: chosen, or encrypted when they next sign in with their password
 		}
 		return ErrSignInAgain
@@ -219,7 +219,7 @@ func (m *Manager) Reset(user auth.User, password, session, oldRecovery, newRecov
 	if err != nil {
 		return false, problem.Invalidf("That recovery code doesn't match")
 	}
-	if err := keys.Remove(func(name, kind string) bool { return kind == auth.BySession || kind == auth.ByToken }); err != nil {
+	if err := keys.Remove(func(name, kind string) bool { return kind == auth.BySession || auth.IsToken(kind) }); err != nil {
 		return false, err
 	}
 	for _, add := range []struct{ kind, name, secret string }{
@@ -270,8 +270,8 @@ func (m *Manager) SetRecovery(user auth.User, recovery string) error {
 	return m.keys(user.ID).Add(key, vault.Recovery, "", recovery)
 }
 
-// SetToken keeps a key copy for the user's new plugin token (replacing the old one's).
-func (m *Manager) SetToken(user auth.User, token string) error {
+// SetToken keeps a key copy for the user's new token of a kind (replacing the old one's).
+func (m *Manager) SetToken(user auth.User, kind, token string) error {
 	if !m.encrypted(user) {
 		return nil
 	}
@@ -280,10 +280,10 @@ func (m *Manager) SetToken(user auth.User, token string) error {
 		return err
 	}
 	keys := m.keys(user.ID)
-	if err := keys.Remove(func(name, kind string) bool { return kind == auth.ByToken }); err != nil {
+	if err := keys.Remove(func(_, slotKind string) bool { return slotKind == kind }); err != nil {
 		return err
 	}
-	return keys.Add(key, auth.ByToken, slotName(auth.ByToken, token), token)
+	return keys.Add(key, kind, slotName(kind, token), token)
 }
 
 // Prune drops the key copies of the user's ended sessions and old tokens, and locks their data
@@ -295,7 +295,7 @@ func (m *Manager) Prune(userID string) {
 	}
 	live := m.Credentials(userID)
 	keys.Remove(func(name, kind string) bool {
-		return (kind == auth.BySession || kind == auth.ByToken) && !slices.Contains(live, name)
+		return (kind == auth.BySession || auth.IsToken(kind)) && !slices.Contains(live, name)
 	})
 	if len(live) == 0 {
 		m.Lock(userID)

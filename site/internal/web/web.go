@@ -62,6 +62,8 @@ func (ui *UI) Routes(mux *http.ServeMux) {
 	change("/account/password", ui.changePassword)
 	change("/account/token", ui.makeToken)
 	change("/account/token/remove", ui.removeToken)
+	change("/account/mcp-token", ui.makeMCPToken)
+	change("/account/mcp-token/remove", ui.removeMCPToken)
 	change("/account/recovery", ui.newRecoveryCode)
 	change("/account/storage/plain", ui.stopEncrypting)
 	change("/account/storage/encrypt", ui.startEncrypting)
@@ -220,8 +222,10 @@ func (ui *UI) Routes(mux *http.ServeMux) {
 	change("/anki/review/answer", ui.ankiReviewAnswer)
 	change("/anki/review/undo", ui.ankiReviewUndo)
 
-	// MCPs: the AI runs in the browser (browserai.go)
+	// MCPs: the AI runs in the browser (browserai.go); /mcp/ serves its MCPs to AIs elsewhere
+	// with the user's MCP token, not from the page (mcpendpoints.go).
 	page("/mcps", ui.chatPage)
+	mux.HandleFunc("POST /mcp/{mcp}", ui.mcpEndpoint)
 
 	// Docs
 	page("/docs", ui.docsPage)
@@ -259,7 +263,7 @@ func fromHTMX(next http.HandlerFunc) http.HandlerFunc {
 // UnlockData makes sure a signed-in request's data is open before any page uses it (see
 // workspace.Manager.Unlock). When the session can't open it (one from before the data was
 // encrypted, or after the user's data was reset), the browser is sent to sign in again, which
-// unlocks it with the password; a plugin token that can't is refused.
+// unlocks it with the password; a token that can't is refused.
 func (ui *UI) UnlockData(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user, signedIn := auth.UserFrom(r)
@@ -277,7 +281,7 @@ func (ui *UI) UnlockData(next http.Handler) http.Handler {
 		switch {
 		case err == nil:
 			next.ServeHTTP(w, r)
-		case kind == auth.ByToken:
+		case auth.IsToken(kind):
 			httpx.WriteError(w, http.StatusUnauthorized, "this token can't open your data: make a new one on the Account page")
 		case errors.Is(err, workspace.ErrSignInAgain):
 			ui.Auth.Logout(secret)

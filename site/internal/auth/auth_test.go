@@ -97,7 +97,7 @@ func TestSetupHappensOnce(t *testing.T) {
 
 func TestFilesNeverHoldThePasswordOrSecrets(t *testing.T) {
 	a, dir, session := setUp(t)
-	token, _ := a.NewToken(adminID(a))
+	token, _ := a.NewToken(ByToken, adminID(a))
 	code, _ := a.Invite("friend", Member)
 	for _, name := range []string{"accounts.json", "sessions.json"} {
 		info, err := os.Stat(filepath.Join(dir, name))
@@ -189,7 +189,8 @@ func TestSessionsExpireAndEnd(t *testing.T) {
 func TestChangePassword(t *testing.T) {
 	a, _, session := setUp(t)
 	other, _ := a.Login("me", goodPassword, "")
-	token, _ := a.NewToken(adminID(a))
+	token, _ := a.NewToken(ByToken, adminID(a))
+	mcpToken, _ := a.NewToken(ByMCPToken, adminID(a))
 	const newPassword = "a different long one"
 	if err := a.ChangePassword(adminID(a), session, "wrong current pw", newPassword, newPassword); err == nil {
 		t.Fatal("changing needs the current password")
@@ -200,8 +201,11 @@ func TestChangePassword(t *testing.T) {
 	if !valid(a, session) || valid(a, other) {
 		t.Fatal("a new password should end every other session")
 	}
-	if _, ok := a.TokenUser(token); ok || a.HasToken(adminID(a)) {
+	if _, ok := a.TokenUser(ByToken, token); ok || a.HasToken(ByToken, adminID(a)) {
 		t.Fatal("a new password should remove the plugin token")
+	}
+	if _, ok := a.TokenUser(ByMCPToken, mcpToken); ok {
+		t.Fatal("a new password should remove the MCP token")
 	}
 	if _, err := a.Login("me", goodPassword, ""); err == nil {
 		t.Fatal("the old password should stop working")
@@ -214,20 +218,43 @@ func TestChangePassword(t *testing.T) {
 func TestToken(t *testing.T) {
 	a, _, _ := setUp(t)
 	id := adminID(a)
-	if _, ok := a.TokenUser(""); ok || a.HasToken(id) {
+	if _, ok := a.TokenUser(ByToken, ""); ok || a.HasToken(ByToken, id) {
 		t.Fatal("there's no token until one is made")
 	}
-	first, _ := a.NewToken(id)
-	second, _ := a.NewToken(id)
-	if _, ok := a.TokenUser(first); ok {
+	first, _ := a.NewToken(ByToken, id)
+	second, _ := a.NewToken(ByToken, id)
+	if _, ok := a.TokenUser(ByToken, first); ok {
 		t.Fatal("a new token should replace the old one")
 	}
-	if user, ok := a.TokenUser(second); !ok || user.ID != id {
+	if user, ok := a.TokenUser(ByToken, second); !ok || user.ID != id {
 		t.Fatal("the token should belong to its user")
 	}
-	a.RemoveToken(id)
-	if _, ok := a.TokenUser(second); ok {
+	a.RemoveToken(ByToken, id)
+	if _, ok := a.TokenUser(ByToken, second); ok {
 		t.Fatal("a removed token shouldn't work")
+	}
+}
+
+func TestMCPTokenIsSeparate(t *testing.T) {
+	a, _, _ := setUp(t)
+	id := adminID(a)
+	plugin, _ := a.NewToken(ByToken, id)
+	mcp, _ := a.NewToken(ByMCPToken, id)
+	if _, ok := a.TokenUser(ByToken, plugin); !ok || !strings.HasPrefix(mcp, "dd_mcp_") {
+		t.Fatal("making an MCP token shouldn't replace the plugin's")
+	}
+	if _, ok := a.TokenUser(ByMCPToken, plugin); ok {
+		t.Fatal("the plugin's token shouldn't work as the MCP token")
+	}
+	if _, ok := a.TokenUser(ByToken, mcp); ok {
+		t.Fatal("the MCP token shouldn't work as the plugin's")
+	}
+	if names := a.Credentials(id); !slices.Contains(names, ByMCPToken+":"+Fingerprint(mcp)) || !slices.Contains(names, ByToken+":"+Fingerprint(plugin)) {
+		t.Fatalf("both tokens should keep the data's key copies: %v", names)
+	}
+	a.RemoveToken(ByMCPToken, id)
+	if _, ok := a.TokenUser(ByMCPToken, mcp); ok || !a.HasToken(ByToken, id) {
+		t.Fatal("removing the MCP token should leave the plugin's")
 	}
 }
 
@@ -248,7 +275,8 @@ func TestGuard(t *testing.T) {
 		t.Fatalf("before setup, pages should go to /setup: %d %s", w.Code, w.Header().Get("Location"))
 	}
 	session, _ := a.Setup(a.SetupCode(), "me", goodPassword, goodPassword)
-	token, _ := a.NewToken(adminID(a))
+	token, _ := a.NewToken(ByToken, adminID(a))
+	mcpToken, _ := a.NewToken(ByMCPToken, adminID(a))
 	cookie := map[string]string{"Cookie": SessionCookie + "=" + session}
 
 	cases := []struct {
@@ -271,6 +299,13 @@ func TestGuard(t *testing.T) {
 		{"GET", "/api/tasks", cookie, http.StatusTeapot},
 		// The token is only for the API, not the pages.
 		{"GET", "/", map[string]string{"Authorization": "Bearer " + token}, http.StatusSeeOther},
+		// The MCP endpoints take their own token and nothing else; it opens nothing else.
+		{"POST", "/mcp/dashboard", map[string]string{"Authorization": "Bearer " + mcpToken}, http.StatusTeapot},
+		{"POST", "/mcp/dashboard", map[string]string{"Authorization": "Bearer " + token}, http.StatusUnauthorized},
+		{"POST", "/mcp/dashboard", cookie, http.StatusUnauthorized},
+		{"POST", "/mcp/dashboard", nil, http.StatusUnauthorized},
+		{"GET", "/api/tasks", map[string]string{"Authorization": "Bearer " + mcpToken}, http.StatusUnauthorized},
+		{"GET", "/", map[string]string{"Authorization": "Bearer " + mcpToken}, http.StatusSeeOther},
 	}
 	for _, c := range cases {
 		if w := request(c.method, c.path, c.headers); w.Code != c.want {
@@ -341,7 +376,7 @@ func TestInvites(t *testing.T) {
 func TestResetPassword(t *testing.T) {
 	a, _, _ := setUp(t)
 	id, session := inviteUser(t, a, "friend")
-	token, _ := a.NewToken(id)
+	token, _ := a.NewToken(ByToken, id)
 	code, err := a.ResetPassword(id)
 	if err != nil {
 		t.Fatal(err)
@@ -356,7 +391,7 @@ func TestResetPassword(t *testing.T) {
 	if valid(a, session) {
 		t.Fatal("a reset should end the old sessions")
 	}
-	if _, ok := a.TokenUser(token); ok {
+	if _, ok := a.TokenUser(ByToken, token); ok {
 		t.Fatal("a reset should remove the plugin token")
 	}
 	if _, err := a.Login("friend", newPassword, ""); err != nil {
@@ -407,11 +442,11 @@ func TestAdminsCantLockEveryoneOut(t *testing.T) {
 func TestDeleteUser(t *testing.T) {
 	a, _, _ := setUp(t)
 	friend, session := inviteUser(t, a, "friend")
-	token, _ := a.NewToken(friend)
+	token, _ := a.NewToken(ByToken, friend)
 	if err := a.DeleteUser(adminID(a), friend); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := a.TokenUser(token); ok || valid(a, session) || len(a.Users()) != 1 {
+	if _, ok := a.TokenUser(ByToken, token); ok || valid(a, session) || len(a.Users()) != 1 {
 		t.Fatal("deleting should remove the account, its token and its sessions")
 	}
 }
@@ -419,14 +454,14 @@ func TestDeleteUser(t *testing.T) {
 func TestUsersOnlyGetTheirOwnSessionsAndTokens(t *testing.T) {
 	a, _, adminSession := setUp(t)
 	friend, friendSession := inviteUser(t, a, "friend")
-	token, _ := a.NewToken(friend)
+	token, _ := a.NewToken(ByToken, friend)
 	if user, _ := a.Session(friendSession); user.ID != friend {
 		t.Fatal("a session belongs to its user")
 	}
-	if user, _ := a.TokenUser(token); user.ID != friend {
+	if user, _ := a.TokenUser(ByToken, token); user.ID != friend {
 		t.Fatal("a token belongs to its user")
 	}
-	if a.HasToken(adminID(a)) {
+	if a.HasToken(ByToken, adminID(a)) {
 		t.Fatal("one user's token isn't another's")
 	}
 	a.LogoutOthers(friend, "")
@@ -499,7 +534,7 @@ func TestMigrateTheSingleAccount(t *testing.T) {
 	if !ok || user.Username != "me" || !user.IsAdmin() || !user.Host {
 		t.Fatalf("the old session should belong to the migrated admin: %+v %v", user, ok)
 	}
-	if tokenUser, ok := a.TokenUser(oldToken); !ok || tokenUser.ID != user.ID {
+	if tokenUser, ok := a.TokenUser(ByToken, oldToken); !ok || tokenUser.ID != user.ID {
 		t.Fatal("the old plugin token should keep working")
 	}
 	// The old password works once more, to move the account to proof sign-ins.

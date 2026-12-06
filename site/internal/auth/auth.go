@@ -1,5 +1,6 @@
 // Package auth is the dashboard's accounts: users and their passwords, roles and agent policy,
-// the browsers signed in to each, the bar plugin's tokens and the invites admins send.
+// the browsers signed in to each, the bar plugin's and MCP endpoints' tokens and the invites
+// admins send.
 //
 // The dashboard can be reached over a network, so everything except the login, setup and
 // invite pages needs a session or a token, and every request is tied to one user: pages and
@@ -162,8 +163,9 @@ type PendingInvite struct {
 // one that works.
 type state struct {
 	Users          []*User           `json:"users"`
-	Tokens         map[string]string `json:"tokens"`  // fingerprint → user id
-	Invites        map[string]invite `json:"invites"` // fingerprint → invite
+	Tokens         map[string]string `json:"tokens"`               // the bar plugin's: fingerprint → user id
+	MCPTokens      map[string]string `json:"mcp_tokens,omitempty"` // the MCP endpoints': fingerprint → user id
+	Invites        map[string]invite `json:"invites"`              // fingerprint → invite
 	DefaultPolicy  Policy            `json:"default_policy"`
 	ModelServers   []string          `json:"model_servers,omitempty"`    // origins the browser AI may reach (modelservers.go)
 	SkipModelCerts bool              `json:"skip_model_certs,omitempty"` // relay to them without checking certificates (testing)
@@ -234,6 +236,9 @@ func (a *Auth) load(dataDir string) error {
 	}
 	if a.state.Tokens == nil {
 		a.state.Tokens = map[string]string{}
+	}
+	if a.state.MCPTokens == nil {
+		a.state.MCPTokens = map[string]string{}
 	}
 	if a.state.Invites == nil {
 		a.state.Invites = map[string]invite{}
@@ -635,53 +640,72 @@ func (a *Auth) dropExpired() {
 	}
 }
 
-// ---------- the plugin's token ----------
+// ---------- tokens: the plugin's and the MCP endpoints' ----------
 
-// NewToken replaces the user's plugin token and returns it. Only its fingerprint is kept, so
+// tokens are the fingerprints of one kind of token: the bar plugin's (ByToken) or the MCP
+// endpoints' (ByMCPToken). Each user has at most one of each.
+func (a *Auth) tokens(kind string) map[string]string {
+	if kind == ByMCPToken {
+		return a.state.MCPTokens
+	}
+	return a.state.Tokens
+}
+
+// NewToken replaces the user's token of a kind and returns it. Only its fingerprint is kept, so
 // it can only be shown now.
-func (a *Auth) NewToken(userID string) (string, error) {
+func (a *Auth) NewToken(kind, userID string) (string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.userByID(userID) == nil {
 		return "", problem.NotFoundf("No such user")
 	}
-	a.dropTokens(userID)
-	token := "dd_" + newSecret()
-	a.state.Tokens[fingerprint(token)] = userID
+	dropOwned(a.tokens(kind), userID)
+	prefix := "dd_"
+	if kind == ByMCPToken {
+		prefix = "dd_mcp_"
+	}
+	token := prefix + newSecret()
+	a.tokens(kind)[fingerprint(token)] = userID
 	return token, a.save()
 }
 
-// RemoveToken stops the user's token from working.
-func (a *Auth) RemoveToken(userID string) error {
+// RemoveToken stops the user's token of a kind from working.
+func (a *Auth) RemoveToken(kind, userID string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.dropTokens(userID)
+	dropOwned(a.tokens(kind), userID)
 	return a.save()
 }
 
+// dropTokens removes every token the user has.
 func (a *Auth) dropTokens(userID string) {
-	for fp, owner := range a.state.Tokens {
+	dropOwned(a.state.Tokens, userID)
+	dropOwned(a.state.MCPTokens, userID)
+}
+
+func dropOwned(tokens map[string]string, userID string) {
+	for fp, owner := range tokens {
 		if owner == userID {
-			delete(a.state.Tokens, fp)
+			delete(tokens, fp)
 		}
 	}
 }
 
-func (a *Auth) HasToken(userID string) bool {
+func (a *Auth) HasToken(kind, userID string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return slices.Contains(mapValues(a.state.Tokens), userID)
+	return slices.Contains(mapValues(a.tokens(kind)), userID)
 }
 
-// TokenUser is the user whose plugin token this is.
-func (a *Auth) TokenUser(token string) (User, bool) {
+// TokenUser is the user whose token of a kind this is.
+func (a *Auth) TokenUser(kind, token string) (User, bool) {
 	if token == "" {
 		return User{}, false
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	want := fingerprint(token)
-	for fp, owner := range a.state.Tokens {
+	for fp, owner := range a.tokens(kind) {
 		if subtle.ConstantTimeCompare([]byte(fp), []byte(want)) == 1 {
 			if user := a.userByID(owner); user != nil && !user.Disabled {
 				return *user, true
@@ -986,8 +1010,8 @@ func mapValues(m map[string]string) []string {
 // workspace.Manager) is filed under it, never under the secret.
 func Fingerprint(secret string) string { return fingerprint(secret) }
 
-// Credentials names the user's live sessions and token ("session:<fingerprint>",
-// "token:<fingerprint>"), so key copies for ended ones can be dropped.
+// Credentials names the user's live sessions and tokens ("session:<fingerprint>",
+// "token:<fingerprint>", "mcp:<fingerprint>"), so key copies for ended ones can be dropped.
 func (a *Auth) Credentials(userID string) []string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -998,9 +1022,11 @@ func (a *Auth) Credentials(userID string) []string {
 			names = append(names, BySession+":"+fp)
 		}
 	}
-	for fp, owner := range a.state.Tokens {
-		if owner == userID {
-			names = append(names, ByToken+":"+fp)
+	for _, kind := range []string{ByToken, ByMCPToken} {
+		for fp, owner := range a.tokens(kind) {
+			if owner == userID {
+				names = append(names, kind+":"+fp)
+			}
 		}
 	}
 	return names

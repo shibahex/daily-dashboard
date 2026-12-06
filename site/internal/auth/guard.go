@@ -19,9 +19,13 @@ type credentialKey struct{}
 
 // Kinds of credential.
 const (
-	BySession = "session"
-	ByToken   = "token"
+	BySession  = "session"
+	ByToken    = "token" // the bar plugin's, for /api/
+	ByMCPToken = "mcp"   // the MCP endpoints', for /mcp/
 )
+
+// IsToken says whether a kind of credential is a token rather than a browser's session.
+func IsToken(kind string) bool { return kind == ByToken || kind == ByMCPToken }
 
 // CredentialFrom is how the request's user signed in ("session" or "token") and the secret.
 func CredentialFrom(r *http.Request) (kind, secret string) {
@@ -105,12 +109,22 @@ func isPublic(path string) bool {
 		path == "/manifest.webmanifest" || path == "/sw.js"
 }
 
-// Guard lets a request through when it's public, has a session, or (for /api/) has a plugin
-// token, and tells the handlers whose request it is (UserFrom). Otherwise pages go to the
-// login (or setup) page and the API answers 401.
+// Guard lets a request through when it's public, has a session, (for /api/) has a plugin
+// token or (for /mcp/, which takes nothing else) an MCP token, and tells the handlers whose
+// request it is (UserFrom). Otherwise pages go to the login (or setup) page and the APIs
+// answer 401.
 func (a *Auth) Guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
+		if strings.HasPrefix(path, "/mcp/") {
+			if user, ok := a.TokenUser(ByMCPToken, tokenFrom(r)); ok {
+				next.ServeHTTP(w, withUser(r, user, ByMCPToken, tokenFrom(r)))
+				return
+			}
+			w.Header().Set("WWW-Authenticate", `Bearer realm="dashboard"`)
+			httpx.WriteError(w, http.StatusUnauthorized, "send the MCP token from the dashboard's Account page (Authorization: Bearer …)")
+			return
+		}
 		if user, ok := a.Session(SessionFrom(r)); ok {
 			next.ServeHTTP(w, withUser(r, user, BySession, SessionFrom(r)))
 			return
@@ -120,7 +134,7 @@ func (a *Auth) Guard(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		case strings.HasPrefix(path, "/api/"):
-			if user, ok := a.TokenUser(tokenFrom(r)); ok {
+			if user, ok := a.TokenUser(ByToken, tokenFrom(r)); ok {
 				next.ServeHTTP(w, withUser(r, user, ByToken, tokenFrom(r)))
 				return
 			}

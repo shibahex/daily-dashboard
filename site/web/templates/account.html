@@ -182,6 +182,31 @@
   </div>
   {{template "server-ai" .}}
   </div>
+  {{template "mcp-endpoints" .Endpoints}}
+</div>
+{{end}}
+
+{{define "mcp-endpoints"}}
+<div class="card mcp-endpoints" id="mcp-endpoints">
+  <h2>In other apps</h2>
+  <p class="muted">Use these tools from an AI app outside the dashboard, like a local model in LM Studio or Open WebUI: add each address as an MCP server (Streamable HTTP) with your MCP token. They work on your own data, as on the MCPs tab, but it's the app that decides whether to ask you before a tool changes something.</p>
+  {{with .Endpoints}}
+  <div class="endpoint-list">
+    {{range .}}
+    <span>{{.Label}}{{if not .Ready}} <span class="badge warn">not set up</span>{{end}}</span>
+    <input class="txt token" value="{{.URL}}" readonly data-select-all aria-label="{{.Label}} MCP's address">
+    {{end}}
+  </div>
+  {{end}}
+  {{if .NewToken}}
+  <p>Your new MCP token. Copy it now: it's only shown once.</p>
+  <input class="txt token" value="{{.NewToken}}" readonly data-select-all aria-label="Your MCP token">
+  {{end}}
+  <details class="mfp-help"{{if .NewToken}} open{{end}}><summary>Example <code>mcp.json</code> (LM Studio, Cursor)</summary><pre>{{.Example}}</pre></details>
+  <div class="row">
+    <button class="sm" hx-post="/account/mcp-token" hx-target="#mcp-endpoints" hx-swap="outerHTML"{{if .HasToken}} hx-confirm="Make a new MCP token? The old one stops working."{{end}}>{{if .HasToken}}Replace token{{else}}Make a token{{end}}</button>
+    {{if .HasToken}}<button class="sm ghost" hx-post="/account/mcp-token/remove" hx-target="#mcp-endpoints" hx-swap="outerHTML" hx-confirm="Remove the MCP token? Apps using it lose these tools until they have a new one.">Remove token</button>{{end}}
+  </div>
 </div>
 {{end}}
 
